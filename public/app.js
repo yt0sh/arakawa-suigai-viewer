@@ -34,7 +34,7 @@ function stationCard(st){
   return a
 }
 function initStations(){q('#waterStations').replaceChildren(...STATIONS.map(stationCard))}
-let chartHours=120;
+let chartHours=12;
 const waterData=new Map();
 function bandFor(v,t){return v>=t.danger?'danger':v>=t.evacuation?'evacuation':v>=t.advisory?'advisory':v>=t.standby?'standby':'normal'}
 function bandName(k){return {normal:'平常',standby:'水防団待機',advisory:'氾濫注意',evacuation:'避難判断',danger:'氾濫危険'}[k]}
@@ -50,30 +50,34 @@ function setupGauge(card,d){
 function svgEl(tag,attrs={},text){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=String(text);return n}
 function drawChart(card,d){
   const box=card.querySelector('[data-chart]');box.replaceChildren();
-  const all=Array.isArray(d.history)?d.history:[],end=Date.parse(d.latest?.timestamp),start=end-chartHours*3600000,pts=all.filter(p=>Number.isFinite(Date.parse(p.timestamp))&&Number.isFinite(p.value)&&Date.parse(p.timestamp)>=start&&Date.parse(p.timestamp)<=end).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+  const hourly=chartHours===120,all=(hourly?d.hourlyHistory:d.history)||[], latest=Date.parse(d.latest?.timestamp);
+  const end=hourly?latest:Math.min(latest,Date.parse(all.at(-1)?.timestamp)), cutoff=latest-chartHours*3600000;
+  const pts=all.filter(p=>Number.isFinite(Date.parse(p.timestamp))&&Number.isFinite(p.value)&&Date.parse(p.timestamp)>=cutoff&&Date.parse(p.timestamp)<=end).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+  const start=hourly?cutoff:Date.parse(pts[0]?.timestamp);
+  card.querySelector('[data-chart-note]').textContent='';
   if(!Number.isFinite(end)||!pts.length){box.innerHTML='<div class="chart-placeholder">指定期間の観測データを確認できません</div>';return}
   const yMax=Number(d.chartMax)||8,w=620,h=270,p={l:40,r:14,t:14,b:34},pw=w-p.l-p.r,ph=h-p.t-p.b;
   const x=t=>p.l+(t-start)/(end-start||1)*pw,y=v=>p.t+(yMax-Math.max(0,Math.min(yMax,v)))/yMax*ph;
-  const svg=svgEl('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':`${d.station.name} ${chartHours===120?'5日間':'12時間'}の水位`});
+  const svg=svgEl('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':`${d.station.name} ${hourly?'5日間・1時間値':'直近・10分値'}の水位`});
   svg.append(svgEl('title',{},`${d.station.name}。${fmt(pts[0].timestamp)}から${fmt(pts.at(-1).timestamp)}まで。最新${pts.at(-1).value.toFixed(2)}メートル。`));
   const t=d.thresholds,bounds=[{a:0,b:t.standby,c:COLORS.normal},{a:t.standby,b:t.advisory,c:COLORS.standby},{a:t.advisory,b:t.evacuation,c:COLORS.advisory},{a:t.evacuation,b:t.danger,c:COLORS.evacuation},{a:t.danger,b:yMax,c:COLORS.danger}];
   for(const b of bounds){const lo=Math.max(0,Math.min(yMax,b.a)),hi=Math.max(0,Math.min(yMax,b.b));if(hi>lo)svg.append(svgEl('rect',{x:p.l,y:y(hi),width:pw,height:y(lo)-y(hi),fill:b.c}))}
   for(let i=0;i<=4;i++){const v=yMax*i/4,yy=y(v);svg.append(svgEl('line',{x1:p.l,x2:w-p.r,y1:yy,y2:yy,class:'grid'}),svgEl('text',{x:p.l-6,y:yy+3,'text-anchor':'end',class:'axis'},Number.isInteger(v)?v:v.toFixed(1)))}
   for(const v of [t.standby,t.advisory,t.evacuation,t.danger])if(v>=0&&v<=yMax)svg.append(svgEl('line',{x1:p.l,x2:w-p.r,y1:y(v),y2:y(v),stroke:'#a89048','stroke-width':1,'stroke-dasharray':'4 4'}));
   const ticks=chartHours===120?5:6;for(let i=0;i<=ticks;i++){const tt=start+(end-start)*i/ticks;const label=chartHours===120?new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',timeZone:'Asia/Tokyo'}).format(tt):new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Tokyo'}).format(tt);svg.append(svgEl('text',{x:x(tt),y:h-10,'text-anchor':i===0?'start':i===ticks?'end':'middle',class:'axis'},label))}
-  let seg=[],segments=[];for(const pt of pts){const tt=Date.parse(pt.timestamp);if(seg.length&&tt-Date.parse(seg.at(-1).timestamp)>11*60000){segments.push(seg);seg=[]}seg.push(pt)}if(seg.length)segments.push(seg);
+  let seg=[],segments=[];for(const pt of pts){const tt=Date.parse(pt.timestamp);if(seg.length&&tt-Date.parse(seg.at(-1).timestamp)>(hourly?61:11)*60000){segments.push(seg);seg=[]}seg.push(pt)}if(seg.length)segments.push(seg);
   for(const s of segments){if(s.length<2)continue;svg.append(svgEl('path',{d:s.map((pt,i)=>(i?'L':'M')+x(Date.parse(pt.timestamp)).toFixed(2)+' '+y(pt.value).toFixed(2)).join(' '),class:'series'}))}
   const last=pts.at(-1);svg.append(svgEl('circle',{cx:x(Date.parse(last.timestamp)),cy:y(last.value),r:4,class:'lastpoint'}));box.append(svg);
-  const note=card.querySelector('[data-chart-note]');note.textContent=`表示 ${fmt(pts[0].timestamp)}〜${fmt(last.timestamp)}｜${pts.length}観測値｜縦軸 0〜${yMax}m 固定`;
+  const note=card.querySelector('[data-chart-note]');note.textContent=`表示 ${fmt(pts[0].timestamp)}〜${fmt(last.timestamp)}｜${hourly?'1時間値':'10分値'} ${pts.length}件｜縦軸 0〜${yMax}m 固定`;
   if(pts.some(p=>p.value<0||p.value>yMax))note.textContent+='｜範囲外の値は端に表示';
 }
 async function loadWater(st){
   const card=q(`[data-station="${st.key}"]`);
   try{
-    const d=await jsonFetch(`/api/water?station=${encodeURIComponent(st.key)}`,16000);
+    const d=await jsonFetch(`/api/water?station=${encodeURIComponent(st.key)}`,30000);
     if(d.state!=='ok'||!d.latest||!Number.isFinite(d.latest.value))throw Error('invalid water');
     waterData.set(st.key,d);card.querySelector('[data-value]').textContent=d.latest.value.toFixed(2);
-    card.querySelector('[data-time]').textContent=fmt(d.latest.timestamp)+' 観測'+(d.ageMinutes>30?'｜更新遅延に注意':'');
+    card.querySelector('[data-time]').textContent=fmt(d.latest.timestamp)+' 観測'+(Date.now()-Date.parse(d.latest.timestamp)>30*60000?'｜更新遅延に注意':'');
     const k=bandFor(d.latest.value,d.thresholds),tr=card.querySelector('[data-trend]');tr.textContent=bandName(k);tr.className='trend '+k;
     card.querySelector('[data-delta]').textContent=`10分 ${deltaText(d.delta10)} / 1時間 ${deltaText(d.delta60)}`;
     setupGauge(card,d);drawChart(card,d)
@@ -138,5 +142,5 @@ async function loadJma(){
 function loadX(){const s=document.createElement('script');s.async=true;s.src='https://platform.x.com/widgets.js';s.charset='utf-8';s.onerror=()=>{const p=q('#xFeed > p');if(p)p.textContent='Xの埋め込みを読み込めませんでした。直接リンクから確認してください。'};document.head.append(s)}
 function initRange(){qa('[data-range]').forEach(b=>b.addEventListener('click',()=>{chartHours=Number(b.dataset.range);qa('[data-range]').forEach(x=>x.classList.toggle('active',x===b));for(const st of STATIONS){const d=waterData.get(st.key),card=q(`[data-station="${st.key}"]`);if(d)drawChart(card,d)}}))}
 let busy=false;
-async function refresh(){if(busy)return;busy=true;q('#updated').textContent='更新確認中…';await Promise.allSettled([loadJma(),loadEvacuation(),...STATIONS.map(loadWater)]);STATIONS.forEach(loadCamera);q('#updated').textContent='画面の取得試行 '+fmt(Date.now())+'｜5分ごと自動更新';busy=false}
-initStations();initRange();loadX();refresh();setInterval(refresh,300000);
+async function refresh(){if(busy)return;busy=true;q('#updated').textContent='更新確認中…';await Promise.allSettled([loadJma(),loadEvacuation()]);STATIONS.forEach(loadCamera);q('#updated').textContent='警報・避難等の取得試行 '+fmt(Date.now())+'｜5分ごと自動更新';busy=false}
+initStations();initRange();loadX();STATIONS.forEach(loadWater);refresh();setInterval(refresh,300000);

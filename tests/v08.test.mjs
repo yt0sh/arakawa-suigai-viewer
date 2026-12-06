@@ -109,7 +109,7 @@ test('current frontend has ordered alerts, Tokyo live cameras, profile SNS cards
   assert.match(html,/pattern=default&amp;area_type=class20s&amp;area_code=1311800/);
   assert.match(html,/risk\/#zoom:12\/lat:35\.732021\/lon:139\.785919\/colordepth:normal\/elements:flood/);
   assert.match(html,/洪水キキクル/);
-  assert.match(html,/表示期間切り替え/);assert.match(html,/data-range="120" class="active"/);
+  assert.match(html,/表示期間切り替え/);assert.match(html,/data-range="12" class="active"/);assert.match(html,/data-range="120">5日間（1時間値）/);
   assert.match(html,/arajo\/index\.html/);assert.match(html,/arage\/index\.html/);assert.match(html,/river\.go\.jp\/index\/twninfo/);assert.match(html,/kasen-suibo\.metro\.tokyo\.lg\.jp/);
   assert.match(html,/<h2>天気・雨雲<\/h2>/);
   assert.match(html,/<h2>荒川区の避難情報<\/h2>/);
@@ -157,7 +157,7 @@ test('current frontend has ordered alerts, Tokyo live cameras, profile SNS cards
   assert.match(ui,/camera-only-card/);assert.match(ui,/social-profile-card/);assert.match(ui,/filter:grayscale\(1\)/);assert.match(ui,/opacity:\.30/);assert.match(ui,/\.tile\.radar-tile\{opacity:\.60\}/);
   assert.match(html,/keisei\.co\.jp\/traininfo\/index\.php/);assert.match(html,/kotsu\.metro\.tokyo\.jp\/subway\//);
   assert.ok(app.indexOf("key:'kumagaya'")<app.indexOf("key:'chisuibashi'")&&app.indexOf("key:'chisuibashi'")<app.indexOf("key:'iwabuchi'"));
-  assert.match(app,/let chartHours=120/);assert.match(app,/radarZoom:8/);assert.match(app,/\/api\/radar-tile/);
+  assert.match(app,/let chartHours=12/);assert.match(app,/radarZoom:8/);assert.match(app,/\/api\/radar-tile/);
   assert.match(flood,/\/api\/flood-forecast/);assert.match(api,/8303040001/);assert.match(api,/flood_xml\.json/);
   assert(!html.includes('id="shelters"'));assert(!html.includes('id="utilities"'))
 });

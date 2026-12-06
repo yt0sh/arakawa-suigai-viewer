@@ -4,6 +4,9 @@
   "buildCommand": "npm run build",
   "installCommand": null,
   "outputDirectory": "dist",
+  "functions": {
+    "api/water*.js": {"includeFiles": "node_modules/@sparticuz/chromium/bin/**", "maxDuration": 30}
+  },
   "headers": [
     {
       "source": "/(.*)",
